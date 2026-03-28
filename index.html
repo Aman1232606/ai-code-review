@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Code Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & Variables ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0b0f;
+      --surface:   #111318;
+      --surface2:  #191c24;
+      --border:    #252830;
+      --accent:    #5b9bff;
+      --accent2:   #a78bfa;
+      --green:     #34d399;
+      --yellow:    #fbbf24;
+      --red:       #f87171;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --mono:      'Space Mono', monospace;
+      --sans:      'DM Sans', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* ── Layout ────────────────────────────────────────────────────── */
+    .app { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; }
+
+    header {
+      padding: 1.25rem 2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      background: var(--surface);
+    }
+
+    .logo {
+      font-family: var(--mono);
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .logo span { color: var(--accent); }
+
+    .badge {
+      font-size: 0.65rem;
+      font-family: var(--mono);
+      padding: 2px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      height: calc(100vh - 57px);
+    }
+
+    /* ── Panel ─────────────────────────────────────────────────────── */
+    .panel {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .panel:last-child { border-right: none; }
+
+    .panel-header {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.25rem 1.5rem;
+    }
+
+    /* ── Input controls ─────────────────────────────────────────────── */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    select:focus { border-color: var(--accent); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 1.1rem;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #000;
+    }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      filter: none;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Code editor ────────────────────────────────────────────────── */
+    textarea {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      line-height: 1.7;
+      resize: none;
+      outline: none;
+      tab-size: 2;
+    }
+
+    .editor-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0;
+    }
+
+    .editor-inner {
+      flex: 1;
+      padding: 1rem 1.5rem;
+      overflow-y: auto;
+    }
+
+    /* ── Context field ──────────────────────────────────────────────── */
+    .context-row {
+      padding: 0.6rem 1.5rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .context-row input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 0.8rem;
+      outline: none;
+    }
+    .context-row input::placeholder { color: #3a3f50; }
+    .context-row input:focus { color: var(--text); }
+
+    /* ── Results ────────────────────────────────────────────────────── */
+    .placeholder {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .placeholder-icon { font-size: 2.5rem; opacity: 0.3; }
+    .placeholder-text { font-size: 0.85rem; max-width: 220px; line-height: 1.5; }
+
+    /* Summary card */
+    .summary-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .summary-card .label {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+    }
+
+    /* Issue cards */
+    .issues-list { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; }
+
+    .issue-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+      border-left: 3px solid transparent;
+      transition: border-color 0.2s;
+    }
+
+    .issue-card.critical { border-left-color: var(--red); }
+    .issue-card.warning  { border-left-color: var(--yellow); }
+    .issue-card.info     { border-left-color: var(--accent); }
+
+    .issue-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    .chip.critical { background: rgba(248,113,113,0.15); color: var(--red); }
+    .chip.warning  { background: rgba(251,191,36,0.15);  color: var(--yellow); }
+    .chip.info     { background: rgba(91,155,255,0.15);  color: var(--accent); }
+    .chip.category { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+
+    .issue-line { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); margin-left: auto; }
+
+    .issue-title {
+      font-weight: 600;
+      font-size: 0.85rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .issue-body { font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.5rem; }
+
+    .issue-fix {
+      font-size: 0.78rem;
+      background: rgba(52,211,153,0.08);
+      border: 1px solid rgba(52,211,153,0.2);
+      border-radius: 6px;
+      padding: 0.5rem 0.75rem;
+      color: var(--green);
+    }
+    .issue-fix::before { content: '→ '; opacity: 0.6; }
+
+    /* Code block */
+    .code-section { margin-top: 0.5rem; }
+
+    .code-section .label {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    pre {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      line-height: 1.7;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #c9d1e0;
+    }
+
+    .explanation {
+      margin-top: 1rem;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      line-height: 1.65;
+    }
+
+    /* ── Loading spinner ────────────────────────────────────────────── */
+    .spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(0,0,0,0.3);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Scrollbar ──────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── Toast ──────────────────────────────────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      background: var(--surface2);
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-size: 0.8rem;
+      padding: 0.65rem 1rem;
+      border-radius: 8px;
+      font-family: var(--mono);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all 0.25s;
+      max-width: 300px;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── Responsive ─────────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      main { grid-template-columns: 1fr; height: auto; }
+      .panel { min-height: 50vh; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo"><span>//</span> ai-code-review</div>
+    <div class="badge">v1.0</div>
+    <div style="margin-left:auto; font-size:0.75rem; color:var(--muted); font-family:var(--mono);">
+      Python · JavaScript
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Left panel: input -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Input</div>
+        <div class="controls" style="margin-left:auto;">
+          <select id="language">
+            <option value="python">python</option>
+            <option value="javascript">javascript</option>
+          </select>
+          <button class="btn btn-ghost" onclick="loadExample()">example</button>
+          <button class="btn btn-ghost" onclick="clearAll()">clear</button>
+          <button class="btn btn-primary" id="reviewBtn" onclick="submitReview()">
+            ▶ review
+          </button>
+        </div>
+      </div>
+
+      <div class="editor-wrap">
+        <div class="editor-inner">
+          <textarea
+            id="codeInput"
+            placeholder="# Paste your Python or JavaScript code here…"
+            spellcheck="false"
+          ></textarea>
+        </div>
+        <div class="context-row">
+          <input id="contextInput" type="text"
+            placeholder="Optional: describe what this code is supposed to do…" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Right panel: results -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Analysis</div>
+        <div id="issueCount" style="margin-left:auto; font-family:var(--mono); font-size:0.7rem; color:var(--muted);"></div>
+      </div>
+      <div class="panel-body" id="results">
+        <div class="placeholder">
+          <div class="placeholder-icon">⟨/⟩</div>
+          <div class="placeholder-text">Paste code on the left and click review to analyse it</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ── Config ────────────────────────────────────────────────────────── */
+const API_BASE = 'http://localhost:8000/api/v1';
+
+/* ── Example snippets ──────────────────────────────────────────────── */
+const EXAMPLES = {
+  python: `import json
+
+def load_config(path):
+    f = open(path)
+    data = json.load(f)
+    return data
+
+def get_user(users, id):
+    for i in range(len(users)):
+        if users[i]['id'] == id:
+            return users[i]
+
+def process(data):
+    result = []
+    for item in data:
+        try:
+            val = int(item['value']) * 2
+            result.append(val)
+        except:
+            print("Error processing item")
+    return result
+`,
+
+  javascript: `var API_URL = "http://api.example.com"
+
+function fetchUser(id) {
+    var url = API_URL + "/users/" + id
+    fetch(url)
+        .then(res => res.json())
+        .then(data => {
+            if (data.status == "ok") {
+                var user = data.user
+                console.log("Got user: " + user.name)
+                document.getElementById("user").innerHTML = user.name
+            }
+        })
+}
+
+function add(a, b) {
+    return a + b
+}
+
+fetchUser(1)
+`,
+};
+
+/* ── Load example ──────────────────────────────────────────────────── */
+function loadExample() {
+  const lang = document.getElementById('language').value;
+  document.getElementById('codeInput').value = EXAMPLES[lang];
+  document.getElementById('contextInput').value =
+    lang === 'python'
+      ? 'Utility functions for config loading, user lookup, and data processing.'
+      : 'Fetch a user from an API and display their name on the page.';
+}
+
+/* ── Clear ─────────────────────────────────────────────────────────── */
+function clearAll() {
+  document.getElementById('codeInput').value = '';
+  document.getElementById('contextInput').value = '';
+  document.getElementById('results').innerHTML = `
+    <div class="placeholder">
+      <div class="placeholder-icon">⟨/⟩</div>
+      <div class="placeholder-text">Paste code on the left and click review to analyse it</div>
+    </div>`;
+  document.getElementById('issueCount').textContent = '';
+}
+
+/* ── Toast ─────────────────────────────────────────────────────────── */
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+/* ── Submit ────────────────────────────────────────────────────────── */
+async function submitReview() {
+  const code     = document.getElementById('codeInput').value.trim();
+  const language = document.getElementById('language').value;
+  const context  = document.getElementById('contextInput').value.trim() || null;
+  const btn      = document.getElementById('reviewBtn');
+
+  if (!code) { showToast('Please paste some code first.'); return; }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> analysing…';
+  document.getElementById('results').innerHTML = renderLoading();
+  document.getElementById('issueCount').textContent = '';
+
+  try {
+    const resp = await fetch(`${API_BASE}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, language, context }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+      throw new Error(err.detail || 'Unknown error');
+    }
+
+    const data = await resp.json();
+    renderResults(data);
+
+  } catch (err) {
+    showToast('Error: ' + err.message);
+    document.getElementById('results').innerHTML = `
+      <div class="placeholder">
+        <div class="placeholder-icon" style="color:var(--red)">✕</div>
+        <div class="placeholder-text" style="color:var(--red)">${err.message}</div>
+      </div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '▶ review';
+  }
+}
+
+/* ── Render helpers ────────────────────────────────────────────────── */
+function renderLoading() {
+  return `
+    <div class="placeholder">
+      <div style="font-family:var(--mono);font-size:0.75rem;color:var(--accent);
+                  display:flex;align-items:center;gap:0.75rem;">
+        <span class="spinner" style="border-color:rgba(91,155,255,0.3);border-top-color:var(--accent);"></span>
+        Analysing code…
+      </div>
+    </div>`;
+}
+
+function severityEmoji(s) {
+  return { critical: '🔴', warning: '🟡', info: '🔵' }[s] || '⚪';
+}
+
+function escapeHTML(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderResults(data) {
+  const { summary, issues, improved_code, improved_code_explanation } = data;
+
+  const counts = { critical: 0, warning: 0, info: 0 };
+  issues.forEach(i => counts[i.severity]++);
+
+  const countParts = [];
+  if (counts.critical) countParts.push(`<span style="color:var(--red)">${counts.critical} critical</span>`);
+  if (counts.warning)  countParts.push(`<span style="color:var(--yellow)">${counts.warning} warning</span>`);
+  if (counts.info)     countParts.push(`<span style="color:var(--accent)">${counts.info} info</span>`);
+  document.getElementById('issueCount').innerHTML = countParts.join(' · ') || '0 issues';
+
+  const issueCards = issues.map(issue => `
+    <div class="issue-card ${issue.severity}">
+      <div class="issue-meta">
+        <span class="chip ${issue.severity}">${severityEmoji(issue.severity)} ${issue.severity}</span>
+        <span class="chip category">${issue.category}</span>
+        ${issue.line ? `<span class="issue-line">line ${issue.line}</span>` : ''}
+      </div>
+      <div class="issue-title">${escapeHTML(issue.title)}</div>
+      <div class="issue-body">${escapeHTML(issue.explanation)}</div>
+      <div class="issue-fix">${escapeHTML(issue.suggestion)}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('results').innerHTML = `
+    <div class="summary-card">
+      <div class="label">Summary</div>
+      ${escapeHTML(summary)}
+    </div>
+
+    ${issues.length ? `
+      <div class="label" style="font-family:var(--mono);font-size:0.65rem;
+        text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);
+        margin-bottom:0.5rem;">
+        Issues (${issues.length})
+      </div>
+      <div class="issues-list">${issueCards}</div>
+    ` : ''}
+
+    <div class="code-section">
+      <div class="label">
+        <span>Improved Code</span>
+        <button class="btn btn-ghost" style="font-size:0.6rem;padding:2px 8px;"
+          onclick="copyCode()">copy</button>
+      </div>
+      <pre id="improvedCode">${escapeHTML(improved_code)}</pre>
+    </div>
+
+    <div class="explanation">${escapeHTML(improved_code_explanation)}</div>
+  `;
+}
+
+function copyCode() {
+  const code = document.getElementById('improvedCode')?.textContent;
+  if (!code) return;
+  navigator.clipboard.writeText(code).then(() => {
+    showToast('Copied to clipboard!');
+  });
+}
+
+/* ── Keyboard shortcut: Cmd/Ctrl+Enter ────────────────────────────── */
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submitReview();
+});
+</script>
+</body>
+</html>
